@@ -1,78 +1,107 @@
 import React, { useEffect, useState } from 'react';
-import { db } from '../firebase';
-import { doc, getDoc } from 'firebase/firestore';
-import { Loader2 } from 'lucide-react';
+import { fetchDynamicQr, incrementScanCount } from '../services/dynamicQrService';
+import { LOGO_URL } from '../utils/qrEngine';
+import { sanitizeHttpUrl } from '../utils/validators';
 
-const RedirectHandler = () => {
-    const [status, setStatus] = useState('loading'); // loading, error
-    const [targetUrl, setTargetUrl] = useState('');
+function extractRedirectId() {
+  const searchParams = new URLSearchParams(window.location.search);
+  const direct = searchParams.get('id');
+  if (direct) return direct;
 
-    useEffect(() => {
-        const handleRedirect = async () => {
-            // Parse query parameter ?id=XYZ
-            const params = new URLSearchParams(window.location.search); // For standard URL
-            // OR if using hash router method manually: #/r?id=XYZ
-            // Let's support the hash params format since that's likely for GitHub Pages
-            let id = params.get('id');
+  const hash = window.location.hash || '';
+  const queryIndex = hash.indexOf('?');
+  if (queryIndex !== -1) {
+    const hashParams = new URLSearchParams(hash.slice(queryIndex + 1));
+    return hashParams.get('id');
+  }
+  return null;
+}
 
-            // Fallback: check hash if not in search
-            if (!id && window.location.hash.includes('?id=')) {
-                const hashParams = new URL(window.location.href).hash.split('?')[1];
-                const p = new URLSearchParams(hashParams);
-                id = p.get('id');
-            }
+export default function RedirectHandler() {
+  const [status, setStatus] = useState('loading');
+  const [destination, setDestination] = useState('');
 
-            if (!id) {
-                setStatus('error');
-                return;
-            }
+  useEffect(() => {
+    let cancelled = false;
 
-            try {
-                if (!db) throw new Error("Firebase not initialized");
+    const run = async () => {
+      const id = extractRedirectId();
+      if (!id) {
+        await Promise.resolve();
+        if (!cancelled) setStatus('error');
+        return;
+      }
 
-                const docRef = doc(db, "qr-codes", id);
-                const docSnap = await getDoc(docRef);
+      try {
+        const record = await fetchDynamicQr(id);
+        if (cancelled) return;
 
-                if (docSnap.exists()) {
-                    const data = docSnap.data();
-                    if (data.url) {
-                        setStatus('redirecting');
-                        window.location.href = data.url;
-                    } else {
-                        setStatus('error');
-                    }
-                } else {
-                    console.error("No such document!");
-                    setStatus('error');
-                }
-            } catch (error) {
-                console.error("Error fetching document:", error);
-                setStatus('error');
-            }
-        };
+        if (!record || record.invalid) {
+          setStatus('error');
+          return;
+        }
 
-        handleRedirect();
-    }, []);
+        const safe = sanitizeHttpUrl(record.url);
+        if (!safe.ok) {
+          setStatus('error');
+          return;
+        }
 
-    if (status === 'error') {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-slate-900 text-white p-4 text-center">
-                <div className="text-rose-500 mb-4 text-5xl">⚠️</div>
-                <h1 className="text-2xl font-bold mb-2">Link Not Found</h1>
-                <p className="text-slate-400">The QR code you scanned is invalid or the destination has been removed.</p>
-                <a href="/" className="mt-8 px-6 py-2 bg-indigo-600 rounded-lg font-medium hover:bg-indigo-500 transition-colors">
-                    Go to Generator
-                </a>
-            </div>
-        );
-    }
+        setDestination(safe.url);
+        setStatus('redirecting');
 
+        // Best-effort metric bump with short timeout so mobile redirects stay snappy
+        await incrementScanCount(record.id);
+        if (!cancelled) {
+          window.location.replace(safe.url);
+        }
+      } catch {
+        if (!cancelled) setStatus('error');
+      }
+    };
+
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (status === 'error') {
     return (
-        <div className="flex flex-col items-center justify-center min-h-screen bg-slate-900 text-white">
-            <Loader2 className="w-12 h-12 text-indigo-500 animate-spin mb-4" />
-            <p className="text-slate-400 font-medium animate-pulse">Redirecting...</p>
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
+        <div className="paper-stage w-full max-w-sm rounded-[28px] bg-white p-8 space-y-5">
+          <div className="mx-auto w-12 h-12 rounded-2xl bg-[#F5F2EB] border border-black/10 p-1.5 flex items-center justify-center">
+            <img src={LOGO_URL} alt="KITA Edu" className="w-full h-full object-contain" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="font-editorial text-2xl text-[#18181B]">Link unavailable</h1>
+            <p className="text-sm text-zinc-500">This QR code is invalid or no longer active.</p>
+          </div>
+          <a
+            href={import.meta.env.BASE_URL}
+            className="spring press inline-flex items-center justify-center px-6 py-2.5 rounded-full bg-[#18181B] hover:bg-[#0077B3] text-white text-xs font-semibold"
+          >
+            Back to KITA QR
+          </a>
         </div>
+      </div>
     );
-};
+  }
 
-export default RedirectHandler;
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
+      <div className="paper-stage w-full max-w-xs rounded-[28px] bg-white p-7 space-y-4">
+        <div className="mx-auto w-14 h-14 rounded-2xl bg-[#FAF8F4] border border-black/10 p-2 relative overflow-hidden flex items-center justify-center">
+          <img src={LOGO_URL} alt="KITA Edu" className="w-full h-full object-contain opacity-90" />
+          <div className="scan-beam" aria-hidden="true" />
+        </div>
+        <div className="font-editorial text-xl text-[#18181B]">Redirecting...</div>
+        {destination && (
+          <div className="px-3 py-2 rounded-xl bg-[#F5F2EB] text-xs font-mono text-zinc-700 truncate">
+            {destination}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

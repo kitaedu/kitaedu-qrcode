@@ -1,16 +1,45 @@
-# React + Vite
+# KITA QR
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Clean, fast, print-ready QR code generator for KITA Edu. Supports both **Static** QR codes (Link, Wi-Fi, Phone, Email, Text) and **Dynamic** editable QR codes powered by Firebase Firestore and hosted on GitHub Pages.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **Pure, uncluttered workspace** — unobstructed URL bar, subtle content tabs (`Link`, `Wi-Fi`, `Phone`, `Email`, `Text`), inline frame caption editing, and a floating bottom dock.
+- **4 Studio Looks** — `KITA`, `Polaroid`, `Dark`, and `Minimal`, with optional center KITA logo overlay and automatic error correction level `H`.
+- **ISO-safe scannability guard** — preserves a 4-module quiet zone on every side and warns on low-contrast or inverted color combinations.
+- **Complete framed exports** — downloads `PNG · Print (2048px)`, `PNG · Web (1024px)`, crisp vector `SVG`, and clipboard copy with frames, captions, and logo included.
+- **Dynamic QR links** — create editable short links, view scan counts, update destination URLs without reprinting, and back up/import links as JSON.
+- **Hardened redirects** — lazy-loaded `#/r?id=...` route validates strictly `http://` and `https://` destinations and uses `window.location.replace()`.
 
-## React Compiler
+## Development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+npm install
+npm run dev
+```
 
-## Expanding the ESLint configuration
+## Testing, Lint & Build
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```bash
+npm test
+npm run lint
+npm run build
+```
+
+## Firebase Setup & Security Rules
+
+The app works with optional `VITE_FIREBASE_*` variables (see [`.env.example`](.env.example)) and falls back to the existing `kitaedu-qrcode` project config.
+
+To lock down your Firestore database:
+
+1. Open **Firebase Console → Firestore Database → Rules**.
+2. Paste the contents of [`firestore.rules`](firestore.rules).
+3. Click **Publish**.
+
+## Deploy to GitHub Pages
+
+```bash
+npm run deploy
+```
+
+> Note: Dynamic QR link editing stores the link's random edit secret in your browser (`localStorage`). Use **Links → Backup** to save a JSON copy if you need to manage links from another computer.
