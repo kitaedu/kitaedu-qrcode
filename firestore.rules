@@ -1,0 +1,56 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /qr-codes/{qrId} {
+      function isValidHttpUrl(url) {
+        return url is string
+          && url.size() >= 8
+          && url.size() <= 2048
+          && url.matches('^https?://.+');
+      }
+
+      function isValidHash(value) {
+        return value is string && value.matches('^[a-f0-9]{64}$');
+      }
+
+      // Allow single-document resolution for redirects; block scraping/listing
+      allow get: if true;
+      allow list: if false;
+
+      // Allow creating validated dynamic QR records
+      allow create: if isValidHttpUrl(request.resource.data.url)
+        && request.resource.data.type == 'dynamic'
+        && isValidHash(request.resource.data.editKeyHash)
+        && request.resource.data.scanCount == 0
+        && request.resource.data.keys().hasOnly([
+          'url',
+          'type',
+          'label',
+          'editKeyHash',
+          'scanCount',
+          'createdAt',
+          'updatedAt'
+        ]);
+
+      // Allow either a safe +1 scan count bump, or a destination update with matching editKeyHash
+      allow update: if (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['scanCount'])
+        && (
+          (!('scanCount' in resource.data) && request.resource.data.scanCount == 1)
+          || (request.resource.data.scanCount == resource.data.scanCount + 1)
+        )
+      ) || (
+        isValidHttpUrl(request.resource.data.url)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['url', 'editKeyHash', 'updatedAt'])
+        && request.resource.data.editKeyHash == resource.data.editKeyHash
+      );
+
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
